@@ -3,22 +3,20 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>2 Carnales Club | Lector QR</title>
 
   <script src="https://unpkg.com/html5-qrcode"></script>
 
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
       padding: 20px;
       min-height: 100vh;
       background: #101010;
-      color: #ffffff;
+      color: #fff;
       font-family: Arial, sans-serif;
       text-align: center;
     }
@@ -33,15 +31,9 @@
       border-radius: 15px;
     }
 
-    h1 {
-      color: #d6b45d;
-      margin-bottom: 5px;
-    }
+    h1 { color: #d6b45d; }
 
-    .subtitulo {
-      color: #cccccc;
-      margin-bottom: 25px;
-    }
+    .subtitulo { color: #ccc; margin-bottom: 25px; }
 
     #lector {
       width: 100%;
@@ -56,19 +48,16 @@
       border: none;
       border-radius: 8px;
       background: #c5a34e;
-      color: #111111;
+      color: #111;
       font-size: 16px;
       font-weight: bold;
       cursor: pointer;
     }
 
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
+    button:disabled { opacity: .5; }
 
     .secundario {
-      background: #333333;
+      background: #333;
       color: white;
     }
 
@@ -90,13 +79,13 @@
     }
 
     #estado {
-      color: #cccccc;
+      color: #ccc;
       font-size: 14px;
       margin-top: 18px;
     }
 
     .nota {
-      color: #999999;
+      color: #999;
       font-size: 12px;
       margin-top: 25px;
     }
@@ -126,9 +115,7 @@
       <p>Token del cliente:</p>
       <div id="token"></div>
 
-      <button onclick="copiarToken()">
-        COPIAR TOKEN
-      </button>
+      <button onclick="copiarToken()">COPIAR TOKEN</button>
 
       <button class="secundario" onclick="nuevoEscaneo()">
         ESCANEAR OTRO CLIENTE
@@ -147,13 +134,14 @@
     let escaner = null;
     let tokenDetectado = '';
     let escaneando = false;
+    let procesando = false;
 
     function mostrarEstado(mensaje) {
       document.getElementById('estado').textContent = mensaje;
     }
 
     async function iniciarEscaner() {
-      if (escaneando) return;
+      if (escaneando || procesando) return;
 
       if (typeof Html5Qrcode === 'undefined') {
         mostrarEstado('No se pudo cargar el lector QR. Revisa tu conexión.');
@@ -172,6 +160,10 @@
             qrbox: { width: 250, height: 250 }
           },
           async function(texto) {
+
+            if (procesando) return;
+
+            procesando = true;
             tokenDetectado = texto.trim();
 
             await detenerEscaner();
@@ -181,10 +173,31 @@
 
             document.getElementById('resultado').style.display = 'block';
 
-            mostrarEstado('Código QR leído correctamente.');
+            // ENVÍO DEL TOKEN A 2 CARNALES CLUB
+            if (window.opener && !window.opener.closed) {
+
+              window.opener.postMessage({
+                type: '2CC_QR_SCANNED',
+                tokenQR: tokenDetectado
+              }, '*');
+
+              mostrarEstado('QR enviado a 2 Carnales Club.');
+
+              setTimeout(function() {
+                window.close();
+              }, 1200);
+
+            } else {
+
+              mostrarEstado(
+                'QR leído, pero no se encontró la aplicación que abrió este lector. Puedes copiar el token.'
+              );
+
+              procesando = false;
+            }
           },
-          function(error) {
-            // Se continúa buscando el código QR.
+          function() {
+            // Continúa buscando el código QR.
           }
         );
 
@@ -195,8 +208,10 @@
         mostrarEstado('Cámara activa. Enfoca el código QR del cliente.');
 
       } catch (error) {
-        mostrarEstado('No se pudo activar la cámara: ' + error);
+        escaneando = false;
         escaner = null;
+
+        mostrarEstado('No se pudo activar la cámara: ' + error);
       }
     }
 
@@ -221,7 +236,7 @@
 
       try {
         await navigator.clipboard.writeText(tokenDetectado);
-        mostrarEstado('Token copiado. Ya puedes pegarlo en el sistema.');
+        mostrarEstado('Token copiado correctamente.');
       } catch (error) {
         mostrarEstado('No se pudo copiar automáticamente. Selecciona el token.');
       }
@@ -229,6 +244,7 @@
 
     async function nuevoEscaneo() {
       tokenDetectado = '';
+      procesando = false;
 
       document.getElementById('resultado').style.display = 'none';
       document.getElementById('token').textContent = '';
