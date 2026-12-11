@@ -1,1 +1,241 @@
 
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2 Carnales Club | Lector QR</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      min-height: 100vh;
+      background: #101010;
+      color: #ffffff;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    .contenedor {
+      width: 100%;
+      max-width: 480px;
+      margin: 30px auto;
+      padding: 25px;
+      background: #1b1b1b;
+      border: 1px solid #b99445;
+      border-radius: 15px;
+    }
+
+    h1 {
+      color: #d6b45d;
+      margin-bottom: 5px;
+    }
+
+    .subtitulo {
+      color: #cccccc;
+      margin-bottom: 25px;
+    }
+
+    #lector {
+      width: 100%;
+      overflow: hidden;
+      border-radius: 10px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 15px;
+      border: none;
+      border-radius: 8px;
+      background: #c5a34e;
+      color: #111111;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .secundario {
+      background: #333333;
+      color: white;
+    }
+
+    #resultado {
+      display: none;
+      margin-top: 20px;
+      padding: 18px;
+      background: #292929;
+      border: 1px solid #c5a34e;
+      border-radius: 10px;
+      overflow-wrap: anywhere;
+    }
+
+    #token {
+      color: #e4c46b;
+      font-weight: bold;
+      font-size: 17px;
+      margin: 15px 0;
+    }
+
+    #estado {
+      color: #cccccc;
+      font-size: 14px;
+      margin-top: 18px;
+    }
+
+    .nota {
+      color: #999999;
+      font-size: 12px;
+      margin-top: 25px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="contenedor">
+
+    <h1>2 Carnales Club</h1>
+    <p class="subtitulo">Lector de códigos QR</p>
+
+    <div id="lector"></div>
+
+    <button id="btnIniciar" onclick="iniciarEscaner()">
+      ACTIVAR CÁMARA
+    </button>
+
+    <button id="btnDetener" class="secundario"
+      onclick="detenerEscaner()" disabled>
+      DETENER CÁMARA
+    </button>
+
+    <div id="resultado">
+      <h3>¡Código QR detectado!</h3>
+      <p>Token del cliente:</p>
+      <div id="token"></div>
+
+      <button onclick="copiarToken()">
+        COPIAR TOKEN
+      </button>
+
+      <button class="secundario" onclick="nuevoEscaneo()">
+        ESCANEAR OTRO CLIENTE
+      </button>
+    </div>
+
+    <p id="estado">Esperando para activar la cámara...</p>
+
+    <p class="nota">
+      Sistema de fidelización · 2 Carnales Club
+    </p>
+
+  </div>
+
+  <script>
+    let escaner = null;
+    let tokenDetectado = '';
+    let escaneando = false;
+
+    function mostrarEstado(mensaje) {
+      document.getElementById('estado').textContent = mensaje;
+    }
+
+    async function iniciarEscaner() {
+      if (escaneando) return;
+
+      if (typeof Html5Qrcode === 'undefined') {
+        mostrarEstado('No se pudo cargar el lector QR. Revisa tu conexión.');
+        return;
+      }
+
+      escaner = new Html5Qrcode('lector');
+
+      try {
+        mostrarEstado('Solicitando permiso para utilizar la cámara...');
+
+        await escaner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: { width: 250, height: 250 }
+          },
+          async function(texto) {
+            tokenDetectado = texto.trim();
+
+            await detenerEscaner();
+
+            document.getElementById('token').textContent =
+              tokenDetectado;
+
+            document.getElementById('resultado').style.display = 'block';
+
+            mostrarEstado('Código QR leído correctamente.');
+          },
+          function(error) {
+            // Se continúa buscando el código QR.
+          }
+        );
+
+        escaneando = true;
+        document.getElementById('btnIniciar').disabled = true;
+        document.getElementById('btnDetener').disabled = false;
+
+        mostrarEstado('Cámara activa. Enfoca el código QR del cliente.');
+
+      } catch (error) {
+        mostrarEstado('No se pudo activar la cámara: ' + error);
+        escaner = null;
+      }
+    }
+
+    async function detenerEscaner() {
+      if (escaner && escaneando) {
+        try {
+          await escaner.stop();
+          await escaner.clear();
+        } catch (error) {
+          console.error(error);
+        }
+      }
+
+      escaneando = false;
+
+      document.getElementById('btnIniciar').disabled = false;
+      document.getElementById('btnDetener').disabled = true;
+    }
+
+    async function copiarToken() {
+      if (!tokenDetectado) return;
+
+      try {
+        await navigator.clipboard.writeText(tokenDetectado);
+        mostrarEstado('Token copiado. Ya puedes pegarlo en el sistema.');
+      } catch (error) {
+        mostrarEstado('No se pudo copiar automáticamente. Selecciona el token.');
+      }
+    }
+
+    async function nuevoEscaneo() {
+      tokenDetectado = '';
+
+      document.getElementById('resultado').style.display = 'none';
+      document.getElementById('token').textContent = '';
+
+      await iniciarEscaner();
+    }
+  </script>
+
+</body>
+</html>
