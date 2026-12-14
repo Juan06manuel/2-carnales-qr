@@ -32,7 +32,6 @@
     }
 
     h1 { color: #d6b45d; }
-
     .subtitulo { color: #ccc; margin-bottom: 25px; }
 
     #lector {
@@ -130,28 +129,138 @@
 
   </div>
 
+  <!-- DESTINO OCULTO PARA LA RESPUESTA DEL RECEPTOR -->
+  <iframe name="receptorQRFrame" style="display:none"></iframe>
+
   <script>
+    /************************************************
+     * CONFIGURACIÓN
+     ************************************************/
+
+    const URL_RECEPTOR_QR =
+      'https://script.google.com/macros/s/AKfycbybGKqAPIfQBnRwC3Y7ea9NdUqu7YMKspuWZgM7jv4ThPYRUMDh94a2r9DLHARrACf1Lw/exec';
+
+    const parametrosURL = new URLSearchParams(window.location.search);
+    const ticketQR = parametrosURL.get('ticket') || '';
+
+    /************************************************
+     * VARIABLES
+     ************************************************/
+
     let escaner = null;
     let tokenDetectado = '';
     let escaneando = false;
     let procesando = false;
+    let envioRealizado = false;
+
+    /************************************************
+     * FUNCIONES GENERALES
+     ************************************************/
 
     function mostrarEstado(mensaje) {
       document.getElementById('estado').textContent = mensaje;
     }
 
+    function validarConfiguracion() {
+      if (!/^[a-f0-9-]{36}[a-f0-9]{32}$/i.test(ticketQR)) {
+        mostrarEstado(
+          'No se recibió un identificador válido. Cierra esta ventana e inicia el escaneo desde 2 Carnales Club.'
+        );
+
+        document.getElementById('btnIniciar').disabled = true;
+        return false;
+      }
+
+      return true;
+    }
+
+    /************************************************
+     * ENVÍO DEL QR AL RECEPTOR
+     ************************************************/
+
+    function enviarTokenAlReceptor(tokenQR) {
+
+      if (!validarConfiguracion()) return;
+
+      if (!/^[a-f0-9]{32}$/i.test(tokenQR)) {
+        mostrarEstado('El código QR no tiene un formato válido.');
+        procesando = false;
+        return;
+      }
+
+      if (envioRealizado) return;
+
+      envioRealizado = true;
+
+      mostrarEstado('Enviando código QR a 2 Carnales Club...');
+
+      const formulario = document.createElement('form');
+
+      formulario.method = 'POST';
+      formulario.action = URL_RECEPTOR_QR;
+      formulario.target = 'receptorQRFrame';
+      formulario.style.display = 'none';
+
+      const campoTicket = document.createElement('input');
+      campoTicket.type = 'hidden';
+      campoTicket.name = 'ticket';
+      campoTicket.value = ticketQR;
+
+      const campoToken = document.createElement('input');
+      campoToken.type = 'hidden';
+      campoToken.name = 'tokenQR';
+      campoToken.value = tokenQR;
+
+      formulario.appendChild(campoTicket);
+      formulario.appendChild(campoToken);
+
+      document.body.appendChild(formulario);
+
+      try {
+        formulario.submit();
+
+        mostrarEstado(
+          'Código enviado. Regresa a la ventana de 2 Carnales Club para identificar al cliente.'
+        );
+
+      } catch (error) {
+        envioRealizado = false;
+        procesando = false;
+
+        mostrarEstado(
+          'No fue posible enviar el código. Intenta nuevamente.'
+        );
+      }
+
+      setTimeout(function() {
+        formulario.remove();
+      }, 3000);
+    }
+
+    /************************************************
+     * ACTIVAR CÁMARA
+     ************************************************/
+
     async function iniciarEscaner() {
+
       if (escaneando || procesando) return;
 
+      if (!validarConfiguracion()) return;
+
       if (typeof Html5Qrcode === 'undefined') {
-        mostrarEstado('No se pudo cargar el lector QR. Revisa tu conexión.');
+        mostrarEstado(
+          'No se pudo cargar el lector QR. Revisa tu conexión.'
+        );
         return;
       }
 
       escaner = new Html5Qrcode('lector');
 
       try {
-        mostrarEstado('Solicitando permiso para utilizar la cámara...');
+
+        mostrarEstado(
+          'Solicitando permiso para utilizar la cámara...'
+        );
 
         await escaner.start(
           { facingMode: 'environment' },
@@ -159,67 +268,63 @@
             fps: 10,
             qrbox: { width: 250, height: 250 }
           },
+
           async function(texto) {
 
-            if (procesando) return;
+            if (procesando || envioRealizado) return;
 
             procesando = true;
-            tokenDetectado = texto.trim();
+
+            tokenDetectado = String(texto || '').trim();
 
             await detenerEscaner();
 
             document.getElementById('token').textContent =
               tokenDetectado;
 
-            document.getElementById('resultado').style.display = 'block';
+            document.getElementById('resultado').style.display =
+              'block';
 
-            // ENVÍO DEL TOKEN A 2 CARNALES CLUB
-            if (window.opener && !window.opener.closed) {
-
-              window.opener.postMessage({
-                type: '2CC_QR_SCANNED',
-                tokenQR: tokenDetectado
-              }, '*');
-
-              mostrarEstado('QR enviado a 2 Carnales Club.');
-
-              setTimeout(function() {
-                window.close();
-              }, 1200);
-
-            } else {
-
-              mostrarEstado(
-                'QR leído, pero no se encontró la aplicación que abrió este lector. Puedes copiar el token.'
-              );
-
-              procesando = false;
-            }
+            enviarTokenAlReceptor(tokenDetectado);
           },
+
           function() {
             // Continúa buscando el código QR.
           }
         );
 
         escaneando = true;
+
         document.getElementById('btnIniciar').disabled = true;
         document.getElementById('btnDetener').disabled = false;
 
-        mostrarEstado('Cámara activa. Enfoca el código QR del cliente.');
+        mostrarEstado(
+          'Cámara activa. Enfoca el código QR del cliente.'
+        );
 
       } catch (error) {
+
         escaneando = false;
         escaner = null;
 
-        mostrarEstado('No se pudo activar la cámara: ' + error);
+        mostrarEstado(
+          'No se pudo activar la cámara: ' + error
+        );
       }
     }
 
+    /************************************************
+     * DETENER CÁMARA
+     ************************************************/
+
     async function detenerEscaner() {
+
       if (escaner && escaneando) {
+
         try {
           await escaner.stop();
           await escaner.clear();
+
         } catch (error) {
           console.error(error);
         }
@@ -231,26 +336,46 @@
       document.getElementById('btnDetener').disabled = true;
     }
 
+    /************************************************
+     * COPIAR TOKEN
+     ************************************************/
+
     async function copiarToken() {
+
       if (!tokenDetectado) return;
 
       try {
+
         await navigator.clipboard.writeText(tokenDetectado);
+
         mostrarEstado('Token copiado correctamente.');
+
       } catch (error) {
-        mostrarEstado('No se pudo copiar automáticamente. Selecciona el token.');
+
+        mostrarEstado(
+          'No se pudo copiar automáticamente. Selecciona el token.'
+        );
       }
     }
 
+    /************************************************
+     * NUEVA LECTURA
+     ************************************************/
+
     async function nuevoEscaneo() {
-      tokenDetectado = '';
-      procesando = false;
 
-      document.getElementById('resultado').style.display = 'none';
-      document.getElementById('token').textContent = '';
-
-      await iniciarEscaner();
+      // Un ticket solo admite una lectura.
+      mostrarEstado(
+        'Para escanear otro cliente, regresa a 2 Carnales Club y solicita un nuevo escaneo.'
+      );
     }
+
+    /************************************************
+     * INICIO
+     ************************************************/
+
+    validarConfiguracion();
+
   </script>
 
 </body>
